@@ -5,6 +5,7 @@ export interface AzureDevOpsConfig {
   suiteId: number;         // Test Suite ID
   token: string;           // PAT token
   runName?: string;        // Optional custom run name
+  reportIssues?: boolean;  // Create Issue work items for failed tests (opt-in)
 }
 
 export interface TestPointInfo {
@@ -36,6 +37,9 @@ export const Outcome: TestResultOutcome = {
 export interface AdoTestResult {
   id?: number;
   testPoint: { id: number };
+  testCase: { id: number };
+  testCaseRevision: number;
+  testCaseTitle: string;
   outcome: number;
   state: string;
   startedDate: string;

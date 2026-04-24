@@ -1,4 +1,4 @@
-import * as fs from "fs";
+import * as fs from "node:fs";
 import type {
   AzureDevOpsConfig,
   TestPointInfo,
@@ -30,7 +30,7 @@ export class AzureDevOpsService {
     const response = await fetch(url, {
       method,
       headers: this.headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
 
     if (!response.ok) {
@@ -46,14 +46,14 @@ export class AzureDevOpsService {
 
   async getTestPoints(): Promise<TestPointInfo[]> {
     const { planId, suiteId } = this.config;
-    const data = await this.request<{ value: Array<{ id: number; testCase: { id: string; name: string } }> }>(
+    const data = await this.request<{ value: Array<{ id: number; testCaseReference: { id: string; name: string } }> }>(
       `testplan/plans/${planId}/suites/${suiteId}/testpoint?api-version=7.1`,
       "GET"
     );
     return (data.value ?? []).map((p) => ({
       id: p.id,
-      testCaseId: parseInt(p.testCase.id, 10),
-      testCaseTitle: p.testCase.name,
+      testCaseId: Number.parseInt(p.testCaseReference.id, 10),
+      testCaseTitle: p.testCaseReference.name,
     }));
   }
 
@@ -122,14 +122,65 @@ export class AzureDevOpsService {
   }
 
   async createTestCase(title: string): Promise<number> {
-    const url = `${this.baseUrl}/wit/workitems/$Test%20Case?api-version=7.1`;
+    return this.createWorkItem("Test%20Case", [
+      { op: "add", path: "/fields/System.Title", value: title },
+    ]);
+  }
+
+  async createIssue(title: string, description: string): Promise<number> {
+    return this.createWorkItem("Issue", [
+      { op: "add", path: "/fields/System.Title", value: title },
+      { op: "add", path: "/fields/System.Description", value: description },
+    ]);
+  }
+
+  async uploadWorkItemAttachment(filePath: string, fileName: string): Promise<string> {
+    const url = `${this.baseUrl}/wit/attachments?fileName=${encodeURIComponent(fileName)}&api-version=7.1`;
+    const content = fs.readFileSync(filePath);
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        ...this.headers,
-        "Content-Type": "application/json-patch+json",
+        Authorization: this.headers.Authorization,
+        "Content-Type": "application/octet-stream",
+        Accept: this.headers.Accept,
       },
-      body: JSON.stringify([{ op: "add", path: "/fields/System.Title", value: title }]),
+      body: content,
+    });
+    if (!response.ok) {
+      const text = await response.text().catch(() => "(no body)");
+      throw new Error(`ADO API POST ${url} → ${response.status} ${response.statusText}: ${text}`);
+    }
+    const attachment = await response.json() as { url: string };
+    return attachment.url;
+  }
+
+  async attachToWorkItem(workItemId: number, attachmentUrl: string, comment: string): Promise<void> {
+    const url = `${this.baseUrl}/wit/workitems/${workItemId}?api-version=7.1`;
+    const response = await fetch(url, {
+      method: "PATCH",
+      headers: { ...this.headers, "Content-Type": "application/json-patch+json" },
+      body: JSON.stringify([{
+        op: "add",
+        path: "/relations/-",
+        value: {
+          rel: "AttachedFile",
+          url: attachmentUrl,
+          attributes: { comment },
+        },
+      }]),
+    });
+    if (!response.ok) {
+      const text = await response.text().catch(() => "(no body)");
+      throw new Error(`ADO API PATCH ${url} → ${response.status} ${response.statusText}: ${text}`);
+    }
+  }
+
+  private async createWorkItem(type: string, ops: Array<{ op: string; path: string; value: string }>): Promise<number> {
+    const url = `${this.baseUrl}/wit/workitems/$${type}?api-version=7.1`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { ...this.headers, "Content-Type": "application/json-patch+json" },
+      body: JSON.stringify(ops),
     });
     if (!response.ok) {
       const text = await response.text().catch(() => "(no body)");

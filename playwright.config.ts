@@ -17,7 +17,7 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
+    video: "on",
   },
 
   reporter: [
@@ -31,6 +31,7 @@ export default defineConfig({
         planId: Number(process.env.ADO_PLAN_ID),
         suiteId: Number(process.env.ADO_SUITE_ID),
         token: process.env.ADO_TOKEN,
+        reportIssues: process.env.ADO_REPORT_ISSUES === "true",
       },
     ],
   ],

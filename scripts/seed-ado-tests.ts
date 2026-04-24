@@ -1,20 +1,19 @@
 /**
  * Creates ADO test cases for every Playwright test and adds them to the suite.
- * Run once: npx ts-node --esm scripts/seed-ado-tests.ts
- * (or: npx tsx scripts/seed-ado-tests.ts)
+ * Run once: npx tsx scripts/seed-ado-tests.ts
  */
 
-import * as fs from "fs";
-import * as path from "path";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import * as dotenv from "dotenv";
 
 dotenv.config();
 
-const ORG_URL = process.env.ADO_ORG_URL!;
-const PROJECT = process.env.ADO_PROJECT!;
-const PLAN_ID = process.env.ADO_PLAN_ID!;
-const SUITE_ID = process.env.ADO_SUITE_ID!;
-const TOKEN = process.env.ADO_TOKEN!;
+const ORG_URL = process.env.ADO_ORG_URL;
+const PROJECT = process.env.ADO_PROJECT;
+const PLAN_ID = process.env.ADO_PLAN_ID;
+const SUITE_ID = process.env.ADO_SUITE_ID;
+const TOKEN = process.env.ADO_TOKEN;
 
 if (!ORG_URL || !PROJECT || !PLAN_ID || !SUITE_ID || !TOKEN) {
   console.error("Missing required env vars. Check your .env file.");
@@ -46,7 +45,6 @@ async function request<T>(url: string, method: string, body?: unknown, contentTy
 function extractTestTitles(filePath: string): string[] {
   const content = fs.readFileSync(filePath, "utf-8");
   const titles: string[] = [];
-  // Match: test("title", ...) or test('title', ...)
   const regex = /^\s*test\s*\(\s*["'`](.+?)["'`]\s*,/gm;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(content)) !== null) {
@@ -56,11 +54,11 @@ function extractTestTitles(filePath: string): string[] {
 }
 
 async function getExistingTestCaseTitles(): Promise<Set<string>> {
-  const data = await request<{ value: Array<{ testCase: { name: string } }> }>(
+  const data = await request<{ value: Array<{ testCaseReference: { name: string } }> }>(
     `${BASE_URL}/testplan/plans/${PLAN_ID}/suites/${SUITE_ID}/testpoint?api-version=7.1`,
     "GET"
   );
-  return new Set((data.value ?? []).map((p) => p.testCase.name.toLowerCase()));
+  return new Set((data.value ?? []).map((p) => p.testCaseReference.name.toLowerCase()));
 }
 
 async function createTestCase(title: string): Promise<number> {
@@ -98,7 +96,7 @@ async function main() {
   const existing = await getExistingTestCaseTitles();
   console.log(`Existing test cases in suite: ${existing.size}`);
 
-  const toCreate = allTitles.filter((t) => !existing.has(t.toLowerCase()));
+  const toCreate = allTitles.filter((t) => existing.has(t.toLowerCase()) === false);
   console.log(`New test cases to create: ${toCreate.length}\n`);
 
   for (const title of toCreate) {
